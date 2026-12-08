@@ -1,18 +1,15 @@
 export type Rol = 'USUARIO' | 'ADMIN';
-export interface Usuario {
+export interface Perfil {
   id: number;
   nombre: string;
   correo: string;
-  clave: string;
   rol: Rol;
-  bio: string;
 }
-export type Perfil = Omit<Usuario, 'clave'>;
+export type Autor = Pick<Perfil, 'id' | 'nombre'>;
 export interface Categoria {
   id: number;
   nombre: string;
   descripcion: string;
-  color: string;
 }
 export interface Tema {
   id: number;
@@ -20,22 +17,23 @@ export interface Tema {
   contenido: string;
   categoriaId: number;
   autorId: number;
-  fecha: string;
-  oculto: boolean;
-  motivo: string;
+  respuestas: number;
 }
 export interface Comentario {
   id: number;
   temaId: number;
   autorId: number;
   contenido: string;
-  fecha: string;
-  oculto: boolean;
-  motivo: string;
 }
+// motivo null = visible
+export type TemaModerado = Omit<Tema, 'respuestas'> & { motivo: string | null };
+export type ComentarioModerado = Comentario & { motivo: string | null };
+export type Tipo = 'tema' | 'comentario';
 export interface Estado {
-  usuarios: Usuario[];
+  autores: Autor[];
   categorias: Categoria[];
   temas: Tema[];
   comentarios: Comentario[];
+  moderacionTemas: TemaModerado[];
+  moderacionComentarios: ComentarioModerado[];
 }

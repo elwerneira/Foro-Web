@@ -24,7 +24,9 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css"]
+            "styles": [
+              "src/styles.css"
+            ]
           },
           "configurations": {
             "production": {
@@ -53,7 +55,8 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "host": "127.0.0.1"
+            "host": "127.0.0.1",
+            "proxyConfig": "proxy.conf.json"
           },
           "configurations": {
             "production": {
@@ -66,7 +69,19 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "runner": "karma",
+            "runnerConfig": "karma.conf.cjs",
+            "browsers": [
+              "ChromeHeadless"
+            ],
+            "coverage": true,
+            "coverageExclude": [
+              "src/**/*.spec.ts",
+              "src/testing/**"
+            ]
+          }
         }
       }
     }

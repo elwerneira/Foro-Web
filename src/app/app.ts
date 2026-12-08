@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, OnInit } from '@angular/core';
 import {
   Router,
   RouterLink,
@@ -50,19 +50,32 @@ import { ForoStore } from './foro-store';
         </nav>
       </div>
     </header>
-    <main id="principal" class="container main-content"><router-outlet /></main>
+    <main id="principal" class="container main-content">
+      @if (store.errorCarga()) {
+        <p class="alert alert-danger" role="alert">
+          {{ store.errorCarga() }}
+          <button class="btn btn-sm btn-outline-dark" (click)="store.cargar()">
+            Reintentar
+          </button>
+        </p>
+      }
+      <router-outlet />
+    </main>
     <footer class="container site-footer">
       <span
         >entre<strong>líneas</strong> <span class="dot">·</span> Conversaciones
         que conectan.</span
-      ><span>Demo académica · Datos locales que se reinician al recargar.</span>
+      ><span>Demo académica · Datos en Oracle Cloud.</span>
     </footer>`,
 })
-export class App {
+export class App implements OnInit {
   readonly store = inject(ForoStore);
   private router = inject(Router);
+  ngOnInit() {
+    void this.store.cargar();
+  }
   salir() {
     this.store.salir();
-    this.router.navigateByUrl('/');
+    void this.router.navigateByUrl('/');
   }
 }

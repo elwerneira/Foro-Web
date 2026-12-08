@@ -1,109 +1,123 @@
-import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
-import { describe, it, expect, beforeEach } from 'vitest';
-import { ForoStore } from './foro-store';
+import { configurar } from '../testing/api-falsa';
 import { claveSegura, texto } from './validaciones';
-describe('Foro local', () => {
-  let store: ForoStore;
-  beforeEach(() => {
-    TestBed.configureTestingModule({});
-    store = TestBed.inject(ForoStore);
+
+describe('ForoStore consume las APIs', () => {
+  it('carga categorías, temas y nombres de autores', async () => {
+    const { api, store } = configurar();
+    await store.cargar();
+    expect(store.estado().temas.length).toBe(2);
+    expect(store.autor(2)).toBe('Ana');
+    expect(store.autor(99)).toBe('Cuenta eliminada');
+    expect(store.categoria(1)?.nombre).toBe('Tecnologia');
+    expect(api.hizo('GET', '/api/foro/categorias')).toBeTrue();
+    expect(api.peticiones[0].headers.has('Authorization')).toBeFalse();
   });
-  it('comparte una instancia y entrega cinco categorías sin iniciar sesión', () => {
-    expect(TestBed.inject(ForoStore)).toBe(store);
-    expect(store.estado().categorias.length).toBe(5);
-    expect(store.actual()).toBeNull();
-  });
-  it('rechaza credenciales incorrectas y no expone la clave en el perfil', () => {
-    expect(() => store.login('ana@foro.cl', 'incorrecta')).toThrow();
-    store.login('ana@foro.cl', 'AnaDemo2026!');
-    expect(store.actual()?.rol).toBe('USUARIO');
-    expect(store.actual()).not.toHaveProperty('clave');
-  });
-  it('registra como usuario y rechaza correos duplicados sin distinguir mayúsculas', () => {
-    store.registrar('Marcos', 'marcos@foro.cl', 'MarcosDemo2026!');
-    expect(store.actual()?.rol).toBe('USUARIO');
-    expect(() =>
-      store.registrar('Otra cuenta', ' MARCOS@FORO.CL ', 'MarcosDemo2026!'),
-    ).toThrow(/registrado/);
-  });
-  it('bloquea moderación y cambios sobre contenido ajeno para usuario', () => {
-    store.login('ana@foro.cl', 'AnaDemo2026!');
-    expect(() => store.moderar('tema', 2, true, 'Incumple normas')).toThrow(
-      /Administrador/,
+  it('envía Basic Auth después de ingresar y la quita al salir', async () => {
+    const { api, store } = configurar();
+    await store.login(' ANA@foro.cl ', 'AnaDemo2026!');
+    await store.cargar();
+    expect(api.peticiones.at(-1)!.headers.get('Authorization')).toBe(
+      'Basic ' + btoa('ana@foro.cl:AnaDemo2026!'),
     );
-    expect(() =>
-      store.guardarTema(
-        {
-          titulo: 'Otro título',
-          contenido: 'Contenido de otra persona',
-          categoriaId: 1,
-        },
-        2,
-      ),
-    ).toThrow(/permiso/);
-    expect(() => store.eliminarComentario(1)).toThrow(/permiso/);
+    expect(store.puedeEditar(2)).toBeTrue();
+    expect(store.puedeEditar(3)).toBeFalse();
+    store.salir();
+    expect(store.actual()).toBeNull();
+    await store.cargar();
+    expect(api.peticiones.at(-1)!.headers.has('Authorization')).toBeFalse();
   });
-  it('permite publicar, editar y eliminar contenido propio respetando relaciones', () => {
-    store.login('ana@foro.cl', 'AnaDemo2026!');
-    const id = store.guardarTema({
-      titulo: 'Una pregunta',
-      contenido: 'Contenido de prueba',
-      categoriaId: 1,
+  it('traduce los errores de las APIs a mensajes', async () => {
+    const { api, store } = configurar();
+    api.fallo = { ruta: 'login', status: 401 };
+    await expectAsync(store.login('ana@foro.cl', 'x')).toBeRejectedWithError(
+      'Correo o contraseña incorrectos.',
+    );
+    api.fallo = {
+      ruta: 'usuarios',
+      status: 409,
+      error: { detail: 'Duplicado' },
+    };
+    await expectAsync(
+      store.registrar('Ana', 'a@b.cl', 'x'),
+    ).toBeRejectedWithError('Duplicado');
+    api.fallo = {
+      ruta: 'foro/temas',
+      status: 403,
+      error: { mensaje: 'Permiso insuficiente' },
+    };
+    await expectAsync(store.eliminarTema(1)).toBeRejectedWithError(
+      'Permiso insuficiente',
+    );
+    api.fallo = { ruta: 'categorias', status: 0 };
+    await store.cargar();
+    expect(store.errorCarga()).toContain('No se pudo conectar');
+  });
+  it('conserva la clave anterior si el perfil se guarda sin una nueva', async () => {
+    const { api, store } = configurar();
+    await store.login('ana@foro.cl', 'AnaDemo2026!');
+    await store.guardarPerfil('Ana', 'ana@foro.cl', '');
+    const put = api.peticiones.find((p) => p.method === 'PUT')!;
+    expect(put.body).toEqual({
+      nombre: 'Ana',
+      correo: 'ana@foro.cl',
+      clave: null,
     });
-    store.guardarComentario(id, 'Respuesta de prueba');
-    const cid = store.estado().comentarios.at(-1)!.id;
-    expect(() => store.eliminarTema(id)).toThrow(/comentarios/);
-    store.guardarComentario(id, 'Respuesta actualizada', cid);
+    expect(api.peticiones.at(-1)!.headers.get('Authorization')).toBe(
+      'Basic ' + btoa('ana@foro.cl:AnaDemo2026!'),
+    );
+  });
+  it('protege la cuenta administradora y las cuentas con temas', async () => {
+    const { api, store } = configurar();
+    await store.cargar();
+    api.rol = 'ADMIN';
+    await store.login('admin@foro.cl', 'x');
+    await expectAsync(store.eliminarCuenta()).toBeRejectedWithError(
+      /administradora/,
+    );
+    api.rol = 'USUARIO';
+    await store.login('ana@foro.cl', 'x');
+    await expectAsync(store.eliminarCuenta()).toBeRejectedWithError(/temas/);
+  });
+  it('crea y actualiza temas, comentarios y categorías', async () => {
+    const { api, store } = configurar();
+    const datos = { titulo: 'Tema', contenido: 'Contenido', categoriaId: 1 };
+    await store.guardarTema(datos);
+    await store.guardarTema(datos, 1);
+    await store.guardarComentario(1, 'Hola');
+    await store.guardarComentario(1, 'Hola', 7);
+    await store.eliminarComentario(1, 7);
+    await store.guardarCategoria('Cine', 'Películas');
+    await store.guardarCategoria('Cine', 'Películas', 1);
+    expect(api.hizo('POST', '/api/foro/temas')).toBeTrue();
+    expect(api.hizo('PUT', '/api/foro/temas/1')).toBeTrue();
+    expect(api.hizo('POST', '/api/foro/temas/1/comentarios')).toBeTrue();
+    expect(api.hizo('PUT', '/api/foro/comentarios/7')).toBeTrue();
+    expect(api.hizo('DELETE', '/api/foro/comentarios/7')).toBeTrue();
+    expect(api.hizo('PUT', '/api/foro/categorias/1')).toBeTrue();
+  });
+  it('banea y restaura mediante el microservicio de moderación', async () => {
+    const { api, store } = configurar();
+    await store.moderar('tema', 1, 'Publicidad');
+    await store.moderar('comentario', 8, null);
+    expect(api.hizo('PUT', '/api/moderacion/temas/1/baneo')).toBeTrue();
     expect(
-      store.estado().comentarios.find((c) => c.id === cid)?.contenido,
-    ).toBe('Respuesta actualizada');
-    store.eliminarComentario(cid);
-    store.eliminarTema(id);
-    expect(store.estado().temas.some((t) => t.id === id)).toBe(false);
-  });
-  it('exige motivo para moderar y permite restaurar sin eliminar contenido', () => {
-    store.login('admin@foro.cl', 'AdminDemo2026!');
-    expect(() => store.moderar('tema', 1, true, '')).toThrow(/motivo/);
-    store.moderar('tema', 1, true, 'Contenido fuera de tema');
-    expect(store.estado().temas.find((t) => t.id === 1)?.oculto).toBe(true);
-    store.moderar('tema', 1, false, '');
-    expect(store.estado().temas.find((t) => t.id === 1)?.oculto).toBe(false);
-    expect(store.estado().temas.length).toBe(3);
-  });
-  it('recupera con código de un solo uso y deja inválida la contraseña anterior', () => {
-    const codigo = store.solicitarRecuperacion('ana@foro.cl');
-    expect(() =>
-      store.recuperar('luis@foro.cl', codigo, 'NuevaClave2026!'),
-    ).toThrow(/código/);
-    store.recuperar('ana@foro.cl', codigo, 'NuevaClave2026!');
-    expect(() =>
-      store.recuperar('ana@foro.cl', codigo, 'OtraClave2026!'),
-    ).toThrow(/código/);
-    expect(() => store.login('ana@foro.cl', 'AnaDemo2026!')).toThrow();
-    store.login('ana@foro.cl', 'NuevaClave2026!');
-    expect(store.actual()?.correo).toBe('ana@foro.cl');
+      api.hizo('DELETE', '/api/moderacion/comentarios/8/baneo'),
+    ).toBeTrue();
+    expect(store.estado().moderacionTemas.length).toBe(2);
   });
   it('valida las reglas de contraseña y rechaza espacios vacíos', () => {
     for (const valor of [
       'Corta1!',
       'sinmayuscula1!',
       'SINMINUSCULA1!',
-      'SinNumero!',
+      'SinNumero!!',
       'SinSimbolo123',
       'Con espacios1!',
-      'A'.repeat(65),
+      'Aa1!' + 'a'.repeat(61),
     ])
       expect(claveSegura(new FormControl(valor))).not.toBeNull();
     expect(claveSegura(new FormControl('ValidaDemo2026!'))).toBeNull();
-    expect(new FormControl('   ', texto(2, 80)).invalid).toBe(true);
-  });
-  it('conserva el rol al modificar perfil y permite eliminar una cuenta nueva sin publicaciones', () => {
-    store.registrar('Cuenta nueva', 'nueva@foro.cl', 'NuevaDemo2026!');
-    store.guardarPerfil('Nuevo nombre', 'nuevo@foro.cl', 'Mi biografía', '');
-    expect(store.actual()?.rol).toBe('USUARIO');
-    store.eliminarCuenta();
-    expect(store.actual()).toBeNull();
-    expect(store.estado().usuarios.length).toBe(3);
+    expect(new FormControl('   ', texto(2, 80)).invalid).toBeTrue();
   });
 });

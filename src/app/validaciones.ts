@@ -23,7 +23,7 @@ export const correo = [
   Validators.required,
   Validators.email,
   Validators.maxLength(150),
-  Validators.pattern(/^\S+@\S+\.\S+$/),
+  Validators.pattern(/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/),
 ];
 export const coinciden: ValidatorFn = (c) =>
   c.get('clave')?.value === c.get('confirmacion')?.value

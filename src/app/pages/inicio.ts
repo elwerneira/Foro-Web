@@ -1,9 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ForoStore } from '../foro-store';
+import { Tema } from '../models';
 @Component({
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink],
   template: ` <section class="hero">
       <div>
         <span class="eyebrow">TU COMUNIDAD, TU CONVERSACIÓN</span>
@@ -37,7 +37,7 @@ import { ForoStore } from '../foro-store';
           >
             <span class="category-icon green">✳</span
             ><span>Todas las conversaciones</span
-            ><span class="count">{{ visibles().length }}</span>
+            ><span class="count">{{ store.estado().temas.length }}</span>
           </button>
           @for (c of store.estado().categorias; track c.id) {
             <button
@@ -45,10 +45,9 @@ import { ForoStore } from '../foro-store';
               [class.selected]="categoria() === c.id"
               (click)="categoria.set(c.id)"
             >
-              <span
-                class="category-icon"
-                [class]="'category-icon ' + c.color"
-                >{{ c.nombre.charAt(0) }}</span
+              <span [class]="'category-icon ' + store.color(c.id)">{{
+                c.nombre.charAt(0)
+              }}</span
               ><span>{{ c.nombre }}</span>
             </button>
           }
@@ -88,7 +87,7 @@ import { ForoStore } from '../foro-store';
             aria-label="Buscar conversaciones"
             placeholder="Buscar una conversación…"
             [value]="busqueda()"
-            (input)="busqueda.set($any($event.target).value)"
+            (input)="buscar($any($event.target).value)"
         /></label>
         <div class="results-meta">
           <span>{{ temas().length }} conversaciones</span
@@ -97,11 +96,9 @@ import { ForoStore } from '../foro-store';
         @for (t of temas(); track t.id) {
           <article class="topic-card">
             <div class="topic-main">
-              <span
-                class="tag"
-                [class]="'tag ' + store.categoria(t.categoriaId)?.color"
-                >{{ store.categoria(t.categoriaId)?.nombre }}</span
-              >
+              <span [class]="'tag ' + store.color(t.categoriaId)">{{
+                store.categoria(t.categoriaId)?.nombre
+              }}</span>
               <h3>
                 <a [routerLink]="['/temas', t.id]">{{ t.titulo }}</a>
               </h3>
@@ -110,15 +107,14 @@ import { ForoStore } from '../foro-store';
                 <span class="avatar small">{{
                   store.autor(t.autorId).charAt(0)
                 }}</span
-                ><span>{{ store.autor(t.autorId) }}</span
-                ><span>·</span><time>{{ t.fecha | date: 'dd/MM/yyyy' }}</time>
+                ><span>{{ store.autor(t.autorId) }}</span>
               </div>
             </div>
             <a
               class="reply-count"
               [routerLink]="['/temas', t.id]"
               [attr.aria-label]="'Abrir ' + t.titulo"
-              ><strong>{{ respuestas(t.id) }}</strong
+              ><strong>{{ t.respuestas }}</strong
               ><span>respuestas</span></a
             >
           </article>
@@ -130,7 +126,7 @@ import { ForoStore } from '../foro-store';
             </p>
             <button
               class="btn btn-outline-dark"
-              (click)="busqueda.set(''); categoria.set(0)"
+              (click)="buscar(''); categoria.set(0)"
             >
               Ver todas
             </button>
@@ -143,23 +139,18 @@ export class Inicio {
   readonly store = inject(ForoStore);
   readonly categoria = signal(0);
   readonly busqueda = signal('');
-  readonly visibles = computed(() =>
-    this.store.estado().temas.filter((t) => !t.oculto),
+  // null = sin búsqueda activa
+  private readonly encontrados = signal<Tema[] | null>(null);
+  readonly temas = computed(() =>
+    (this.encontrados() ?? this.store.estado().temas)
+      .filter((t) => !this.categoria() || t.categoriaId === this.categoria())
+      .sort((a, b) => b.id - a.id),
   );
-  readonly temas = computed(() => {
-    const q = this.busqueda().trim().toLocaleLowerCase();
-    return this.visibles()
-      .filter(
-        (t) =>
-          (!this.categoria() || t.categoriaId === this.categoria()) &&
-          (!q ||
-            (t.titulo + ' ' + t.contenido).toLocaleLowerCase().includes(q)),
-      )
-      .sort((a, b) => b.fecha.localeCompare(a.fecha));
-  });
-  respuestas(id: number) {
-    return this.store
-      .estado()
-      .comentarios.filter((c) => c.temaId === id && !c.oculto).length;
+  async buscar(texto: string) {
+    this.busqueda.set(texto);
+    const q = texto.trim();
+    const temas = q ? await this.store.buscar(q).catch(() => []) : null;
+    // Se descarta una respuesta antigua si ya se escribió otra cosa.
+    if (this.busqueda() === texto) this.encontrados.set(temas);
   }
 }

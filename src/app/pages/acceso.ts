@@ -246,27 +246,27 @@ export class Acceso {
     const c = this.form.get(campo);
     return !!c?.invalid && c.touched;
   }
-  guardar() {
+  async guardar() {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     this.error.set('');
     try {
       const v = this.form.getRawValue();
-      if (this.modo === 'login') this.store.login(v.correo, v.clave);
-      else this.store.registrar(v.nombre, v.correo, v.clave);
-      this.router.navigateByUrl('/');
+      if (this.modo === 'login') await this.store.login(v.correo, v.clave);
+      else await this.store.registrar(v.nombre, v.correo, v.clave);
+      void this.router.navigateByUrl('/');
     } catch (e) {
       this.error.set((e as Error).message);
     }
   }
-  solicitar() {
+  async solicitar() {
     this.recuperacion.markAllAsTouched();
     if (this.recuperacion.invalid) return;
     this.error.set('');
     this.mensaje.set('');
     try {
       this.codigo.set(
-        this.store.solicitarRecuperacion(
+        await this.store.solicitarRecuperacion(
           this.recuperacion.getRawValue().correo,
         ),
       );
@@ -275,12 +275,12 @@ export class Acceso {
       this.error.set((e as Error).message);
     }
   }
-  recuperar() {
+  async recuperar() {
     this.reset.markAllAsTouched();
     if (this.reset.invalid) return;
     try {
       const v = this.reset.getRawValue();
-      this.store.recuperar(
+      await this.store.recuperar(
         this.recuperacion.getRawValue().correo,
         v.codigo,
         v.clave,

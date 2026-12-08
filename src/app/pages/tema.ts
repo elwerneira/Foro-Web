@@ -1,15 +1,14 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ForoStore } from '../foro-store';
 import { texto } from '../validaciones';
 @Component({
-  imports: [RouterLink, DatePipe, ReactiveFormsModule],
+  imports: [RouterLink, ReactiveFormsModule],
   template: `<a class="back-link" routerLink="/">← Todas las conversaciones</a>
     @if (tema(); as t) {
       <article class="panel detail-panel">
-        <span [class]="'tag ' + store.categoria(t.categoriaId)?.color">{{
+        <span [class]="'tag ' + store.color(t.categoriaId)">{{
           store.categoria(t.categoriaId)?.nombre
         }}</span>
         <h1>{{ t.titulo }}</h1>
@@ -17,8 +16,7 @@ import { texto } from '../validaciones';
           <span class="avatar small">{{
             store.autor(t.autorId).charAt(0)
           }}</span
-          >{{ store.autor(t.autorId) }}<span>·</span
-          >{{ t.fecha | date: 'dd/MM/yyyy HH:mm' }}
+          >{{ store.autor(t.autorId) }}
         </div>
         <p class="body-text">{{ t.contenido }}</p>
         @if (store.puedeEditar(t.autorId)) {
@@ -60,8 +58,7 @@ import { texto } from '../validaciones';
               <span class="avatar small">{{
                 store.autor(c.autorId).charAt(0)
               }}</span
-              ><strong>{{ store.autor(c.autorId) }}</strong
-              ><time>{{ c.fecha | date: 'dd/MM/yyyy HH:mm' }}</time>
+              ><strong>{{ store.autor(c.autorId) }}</strong>
             </div>
             <p class="body-text">{{ c.contenido }}</p>
             @if (store.puedeEditar(c.autorId)) {
@@ -146,19 +143,22 @@ import { texto } from '../validaciones';
       </div>
     }`,
 })
-export class TemaPage {
+export class TemaPage implements OnInit {
   readonly store = inject(ForoStore);
   private router = inject(Router);
   private fb = inject(FormBuilder);
   readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
   readonly tema = computed(() =>
-    this.store.estado().temas.find((t) => t.id === this.id && !t.oculto),
+    this.store.estado().temas.find((t) => t.id === this.id),
   );
   readonly comentarios = computed(() =>
-    this.store
-      .estado()
-      .comentarios.filter((c) => c.temaId === this.id && !c.oculto),
+    this.store.estado().comentarios.filter((c) => c.temaId === this.id),
   );
+  ngOnInit() {
+    this.store
+      .cargarComentarios(this.id)
+      .catch((e: Error) => this.error.set(e.message));
+  }
   readonly error = signal('');
   readonly edicion = signal(0);
   readonly confirmarTema = signal(false);
@@ -166,11 +166,11 @@ export class TemaPage {
   readonly form = this.fb.nonNullable.group({
     contenido: ['', texto(2, 2000)],
   });
-  comentar() {
+  async comentar() {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     try {
-      this.store.guardarComentario(
+      await this.store.guardarComentario(
         this.id,
         this.form.getRawValue().contenido,
         this.edicion() || undefined,
@@ -189,18 +189,18 @@ export class TemaPage {
     this.edicion.set(0);
     this.form.reset();
   }
-  eliminarTema() {
+  async eliminarTema() {
     try {
-      this.store.eliminarTema(this.id);
-      this.router.navigateByUrl('/');
+      await this.store.eliminarTema(this.id);
+      void this.router.navigateByUrl('/');
     } catch (e) {
       this.error.set((e as Error).message);
       this.confirmarTema.set(false);
     }
   }
-  eliminarComentario(id: number) {
+  async eliminarComentario(id: number) {
     try {
-      this.store.eliminarComentario(id);
+      await this.store.eliminarComentario(this.id, id);
       this.confirmarComentario.set(0);
       if (this.edicion() === id) this.cancelarEdicion();
     } catch (e) {
@@ -253,12 +253,12 @@ export class TemaPage {
                 rows="7"
                 class="form-control"
                 formControlName="contenido"
-                maxlength="5000"
+                maxlength="4000"
                 placeholder="Cuéntanos un poco más…"
               ></textarea>
               @if (invalido('contenido')) {
                 <small class="field-error"
-                  >Usa entre 10 y 5000 caracteres.</small
+                  >Usa entre 10 y 4000 caracteres.</small
                 >
               }
               <div class="d-flex gap-2 mt-4">
@@ -284,7 +284,7 @@ export class TemaForm {
   readonly form = this.fb.nonNullable.group({
     titulo: ['', texto(5, 150)],
     categoriaId: [0, [Validators.required, Validators.min(1)]],
-    contenido: ['', texto(10, 5000)],
+    contenido: ['', texto(10, 4000)],
   });
   constructor() {
     if (this.id) {
@@ -301,16 +301,16 @@ export class TemaForm {
     const c = this.form.get(campo);
     return !!c?.invalid && c.touched;
   }
-  guardar() {
+  async guardar() {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     try {
       const v = this.form.getRawValue();
-      const id = this.store.guardarTema(
+      const id = await this.store.guardarTema(
         { ...v, titulo: v.titulo.trim(), contenido: v.contenido.trim() },
         this.id || undefined,
       );
-      this.router.navigate(['/temas', id]);
+      void this.router.navigate(['/temas', id]);
     } catch (e) {
       this.error.set((e as Error).message);
     }

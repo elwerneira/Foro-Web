@@ -4,6 +4,7 @@ import {
   inject,
   signal,
   viewChild,
+  OnInit,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -109,18 +110,18 @@ import { texto } from '../validaciones';
       </div>
     }
     @if (seccion() === 'temas') {
-      @for (t of store.estado().temas; track t.id) {
+      @for (t of store.estado().moderacionTemas; track t.id) {
         <article class="panel moderation-row">
           <div>
-            <span [class]="t.oculto ? 'tag pink' : 'tag green'">{{
-              t.oculto ? 'Retirado' : 'Visible'
+            <span [class]="t.motivo ? 'tag pink' : 'tag green'">{{
+              t.motivo ? 'Retirado' : 'Visible'
             }}</span>
             <h3>{{ t.titulo }}</h3>
             <p>
               {{ store.autor(t.autorId) }} ·
               {{ store.categoria(t.categoriaId)?.nombre }}
             </p>
-            @if (t.oculto) {
+            @if (t.motivo) {
               <p class="moderation-reason">Motivo: {{ t.motivo }}</p>
             } @else {
               <a [routerLink]="['/temas', t.id]">Ver tema →</a>
@@ -128,31 +129,31 @@ import { texto } from '../validaciones';
           </div>
           <button
             class="btn btn-outline-dark btn-sm"
-            (click)="preparar('tema', t.id, t.oculto)"
+            (click)="preparar('tema', t.id, !!t.motivo)"
           >
-            {{ t.oculto ? 'Restaurar' : 'Retirar tema' }}
+            {{ t.motivo ? 'Restaurar' : 'Retirar tema' }}
           </button>
         </article>
       }
     }
     @if (seccion() === 'comentarios') {
-      @for (c of store.estado().comentarios; track c.id) {
+      @for (c of store.estado().moderacionComentarios; track c.id) {
         <article class="panel moderation-row">
           <div>
-            <span [class]="c.oculto ? 'tag pink' : 'tag green'">{{
-              c.oculto ? 'Retirado' : 'Visible'
+            <span [class]="c.motivo ? 'tag pink' : 'tag green'">{{
+              c.motivo ? 'Retirado' : 'Visible'
             }}</span>
             <p class="body-text">{{ c.contenido }}</p>
             <small>{{ store.autor(c.autorId) }}</small>
-            @if (c.oculto) {
+            @if (c.motivo) {
               <p class="moderation-reason">Motivo: {{ c.motivo }}</p>
             }
           </div>
           <button
             class="btn btn-outline-dark btn-sm"
-            (click)="preparar('comentario', c.id, c.oculto)"
+            (click)="preparar('comentario', c.id, !!c.motivo)"
           >
-            {{ c.oculto ? 'Restaurar' : 'Retirar comentario' }}
+            {{ c.motivo ? 'Restaurar' : 'Retirar comentario' }}
           </button>
         </article>
       } @empty {
@@ -198,7 +199,7 @@ import { texto } from '../validaciones';
       }
     </dialog>`,
 })
-export class Administracion {
+export class Administracion implements OnInit {
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('moderacionDialog');
   cancelar() {
@@ -222,11 +223,16 @@ export class Administracion {
   readonly moderacion = this.fb.nonNullable.group({
     motivo: ['', texto(5, 300)],
   });
-  preparar(tipo: 'tema' | 'comentario', id: number, oculto: boolean) {
+  ngOnInit() {
+    this.store
+      .cargarModeracion()
+      .catch((e: Error) => this.error.set(e.message));
+  }
+  async preparar(tipo: 'tema' | 'comentario', id: number, oculto: boolean) {
     this.error.set('');
     if (oculto) {
       try {
-        this.store.moderar(tipo, id, false, '');
+        await this.store.moderar(tipo, id, null);
         this.mensaje.set('Contenido restaurado.');
       } catch (e) {
         this.error.set((e as Error).message);
@@ -237,16 +243,15 @@ export class Administracion {
       this.dialog().nativeElement.showModal();
     }
   }
-  moderar() {
+  async moderar() {
     this.moderacion.markAllAsTouched();
     if (this.moderacion.invalid) return;
     const obj = this.objetivo()!;
     try {
-      this.store.moderar(
+      await this.store.moderar(
         obj.tipo,
         obj.id,
-        true,
-        this.moderacion.getRawValue().motivo,
+        this.moderacion.getRawValue().motivo.trim(),
       );
       this.cancelar();
       this.mensaje.set('Contenido retirado del foro.');
@@ -258,12 +263,12 @@ export class Administracion {
     this.categoriaId.set(id);
     this.categoria.setValue({ nombre, descripcion });
   }
-  guardarCategoria() {
+  async guardarCategoria() {
     this.categoria.markAllAsTouched();
     if (this.categoria.invalid) return;
     try {
       const v = this.categoria.getRawValue();
-      this.store.guardarCategoria(
+      await this.store.guardarCategoria(
         v.nombre,
         v.descripcion,
         this.categoriaId() || undefined,

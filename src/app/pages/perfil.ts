@@ -22,9 +22,6 @@ import { claveSegura, correo, texto } from '../validaciones';
               ? 'Administrador'
               : 'Miembro de la comunidad'
           }}</span>
-          <p class="mt-3">
-            {{ store.actual()?.bio || 'Cuéntanos algo sobre ti.' }}
-          </p>
         </div>
       </aside>
       <section class="col-12 col-md-8">
@@ -53,15 +50,7 @@ import { claveSegura, correo, texto } from '../validaciones';
               formControlName="correo"
               maxlength="150"
               autocomplete="email"
-            /><label for="bio">Acerca de mí</label
-            ><textarea
-              id="bio"
-              class="form-control"
-              formControlName="bio"
-              rows="3"
-              maxlength="300"
-            ></textarea
-            ><label for="clave">Nueva contraseña (opcional)</label
+            /><label for="clave">Nueva contraseña (opcional)</label
             ><input
               id="clave"
               class="form-control"
@@ -76,8 +65,7 @@ import { claveSegura, correo, texto } from '../validaciones';
             </p>
             @if (form.invalid && form.touched) {
               <p class="field-error">
-                Revisa el nombre (2–80), el correo, la biografía (máximo 300) y
-                la contraseña.
+                Revisa el nombre (2–80), el correo y la contraseña.
               </p>
             }
             <button class="btn btn-dark" type="submit">Guardar cambios</button>
@@ -86,9 +74,7 @@ import { claveSegura, correo, texto } from '../validaciones';
         @if (store.actual()?.rol !== 'ADMIN') {
           <div class="panel mt-4">
             <h3>Eliminar mi cuenta</h3>
-            <p>
-              Solo puedes eliminarla si no tiene temas ni comentarios asociados.
-            </p>
+            <p>Solo puedes eliminarla si no tienes temas publicados.</p>
             @if (confirmar()) {
               <p>¿Confirmas la eliminación de tu cuenta?</p>
               <button class="btn btn-danger me-2" (click)="eliminar()">
@@ -122,19 +108,14 @@ export class PerfilPage {
   readonly form = this.fb.nonNullable.group({
     nombre: [this.store.actual()!.nombre, texto(2, 80)],
     correo: [this.store.actual()!.correo, correo],
-    bio: [
-      this.store.actual()!.bio,
-      (c: AbstractControl) =>
-        String(c.value).length > 300 ? { max: true } : null,
-    ],
     clave: ['', (c: AbstractControl) => (c.value ? claveSegura(c) : null)],
   });
-  guardar() {
+  async guardar() {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     try {
       const v = this.form.getRawValue();
-      this.store.guardarPerfil(v.nombre, v.correo, v.bio, v.clave);
+      await this.store.guardarPerfil(v.nombre, v.correo, v.clave);
       this.form.controls.clave.reset();
       this.error.set('');
       this.mensaje.set('Tu perfil se actualizó.');
@@ -142,10 +123,10 @@ export class PerfilPage {
       this.error.set((e as Error).message);
     }
   }
-  eliminar() {
+  async eliminar() {
     try {
-      this.store.eliminarCuenta();
-      this.router.navigateByUrl('/');
+      await this.store.eliminarCuenta();
+      void this.router.navigateByUrl('/');
     } catch (e) {
       this.error.set((e as Error).message);
       this.confirmar.set(false);

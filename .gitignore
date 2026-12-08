@@ -58,3 +58,6 @@ wallet*/
 guiones/
 [Gg]uion*
 [Gg]uión*
+
+.sonar-local.json
+.scannerwork/
