@@ -1,4 +1,13 @@
+import {
+  HttpErrorResponse,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
+import { throwError } from 'rxjs';
+import { Credenciales } from './credenciales';
+import { ForoStore } from './foro-store';
 import { configurar } from '../testing/api-falsa';
 import { claveSegura, texto } from './validaciones';
 
@@ -26,6 +35,26 @@ describe('ForoStore consume las APIs', () => {
     expect(store.actual()).toBeNull();
     await store.cargar();
     expect(api.peticiones.at(-1)!.headers.has('Authorization')).toBeFalse();
+  });
+  it('mantiene la sesión al recargar y la cierra si deja de ser válida', async () => {
+    await configurar().store.login('ana@foro.cl', 'AnaDemo2026!');
+    // Recargar la página crea servicios nuevos que leen sessionStorage.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(
+          withInterceptors([
+            () => throwError(() => new HttpErrorResponse({ status: 401 })),
+          ]),
+        ),
+      ],
+    });
+    const store = TestBed.inject(ForoStore);
+    expect(store.actual()?.correo).toBe('ana@foro.cl');
+    expect(TestBed.inject(Credenciales).clave).toBe('AnaDemo2026!');
+    await expectAsync(store.eliminarTema(1)).toBeRejected();
+    expect(store.actual()).toBeNull();
+    expect(sessionStorage.length).toBe(0);
   });
   it('traduce los errores de las APIs a mensajes', async () => {
     const { api, store } = configurar();

@@ -89,6 +89,7 @@ export class ApiFalsa {
 }
 
 export function configurar() {
+  sessionStorage.clear();
   const api = new ApiFalsa();
   const falsa: HttpInterceptorFn = (p) => {
     api.peticiones.push(p);

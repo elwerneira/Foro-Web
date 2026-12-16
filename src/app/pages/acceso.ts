@@ -8,7 +8,7 @@ import { claveSegura, coinciden, correo, texto } from '../validaciones';
   template: ` <div class="row justify-content-center g-4 auth-layout">
     <div class="col-12 col-md-5 auth-story">
       <span class="eyebrow">ENTRE LÍNEAS</span>
-      <h1>Tu próxima buena<br />conversación<br />empieza aquí.</h1>
+      <h1>Tu próxima buena <br />conversación <br />empieza aquí.</h1>
       <p>Un espacio para aprender, descubrir y compartir con otras personas.</p>
       <img
         src="/lecturas.svg"

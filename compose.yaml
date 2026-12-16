@@ -1,0 +1,38 @@
+# Levanta la web y los 3 microservicios. Desde foro-web: docker compose up -d --build
+# Cada micro lee su config/application-local.properties y su wallet locales (no van en la imagen ni en Git).
+name: entrelineas
+services:
+  web:
+    image: ${REGISTRY:-local}/fullstack3-foro-web:${TAG:-eft}
+    build: .
+    ports:
+      - "${WEB_PORT:-4600}:8080"
+    depends_on: [usuarios, foro, moderacion]
+    restart: unless-stopped
+  usuarios:
+    image: ${REGISTRY:-local}/fullstack3-usuarios:${TAG:-eft}
+    build: ../usuarios
+    volumes:
+      - ../usuarios/config:/app/config:ro
+      - ../usuarios/Wallet_usuario:/app/Wallet_usuario:ro
+    restart: unless-stopped
+  foro:
+    image: ${REGISTRY:-local}/fullstack3-foro:${TAG:-eft}
+    build: ../foro
+    environment:
+      USUARIOS_URL: http://usuarios:8081
+    volumes:
+      - ../foro/config:/app/config:ro
+      - ../foro/Wallet_Foro:/app/Wallet_Foro:ro
+    depends_on: [usuarios]
+    restart: unless-stopped
+  moderacion:
+    image: ${REGISTRY:-local}/fullstack3-moderacion:${TAG:-eft}
+    build: ../moderacion
+    environment:
+      USUARIOS_URL: http://usuarios:8081
+    volumes:
+      - ../moderacion/config:/app/config:ro
+      - ../moderacion/Wallet_Foro:/app/Wallet_Foro:ro
+    depends_on: [usuarios]
+    restart: unless-stopped

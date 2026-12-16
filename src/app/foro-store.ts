@@ -36,7 +36,9 @@ export class ForoStore {
   readonly estado = toSignal(this.estado$, {
     initialValue: this.cambios.value,
   });
-  private readonly sesion = signal<Perfil | null>(null);
+  private readonly sesion = signal<Perfil | null>(
+    JSON.parse(sessionStorage.getItem('perfil') ?? 'null'),
+  );
   readonly actual = this.sesion.asReadonly();
   readonly errorCarga = signal('');
   private readonly http = inject(HttpClient);
@@ -90,7 +92,7 @@ export class ForoStore {
     correo = correo.trim().toLowerCase();
     this.credenciales.usar(correo, clave);
     try {
-      this.sesion.set(
+      this.iniciar(
         await this.pedir(
           this.http.post<Perfil>(`${USUARIOS}/auth/login`, null),
         ),
@@ -122,7 +124,7 @@ export class ForoStore {
     );
     // Basic Auth: si cambió el correo o la clave hay que volver a armar la cabecera.
     this.credenciales.usar(perfil.correo, clave || this.credenciales.clave);
-    this.sesion.set(perfil);
+    this.iniciar(perfil);
     await this.cargar();
   }
   async eliminarCuenta() {
@@ -215,6 +217,11 @@ export class ForoStore {
     await this.cargar();
   }
 
+  private iniciar(perfil: Perfil) {
+    sessionStorage.setItem('perfil', JSON.stringify(perfil));
+    this.sesion.set(perfil);
+  }
+
   private cambiar(parte: Partial<Estado>) {
     this.cambios.next({ ...this.cambios.value, ...parte });
   }
@@ -223,6 +230,8 @@ export class ForoStore {
       return await firstValueFrom(peticion);
     } catch (e) {
       const { status, error } = e as HttpErrorResponse;
+      // Una sesión restaurada puede haber quedado obsoleta (clave cambiada o cuenta borrada).
+      if (status === 401 && this.actual()) this.salir();
       throw new Error(
         error?.detail ??
           error?.mensaje ??

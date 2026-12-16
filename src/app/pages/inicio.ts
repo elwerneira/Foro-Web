@@ -7,7 +7,7 @@ import { Tema } from '../models';
   template: ` <section class="hero">
       <div>
         <span class="eyebrow">TU COMUNIDAD, TU CONVERSACIÓN</span>
-        <h1>Las buenas ideas<br />empiezan compartiendo.</h1>
+        <h1>Las buenas ideas <br />empiezan compartiendo.</h1>
         <p>
           Un libro, una pregunta o algo que descubriste.<br
             class="d-none d-md-block"

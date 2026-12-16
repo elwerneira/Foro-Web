@@ -1,6 +1,6 @@
 # Entre Líneas
 
-Frontend del sistema de foros para la sumativa de Semana 8 de Desarrollo Full Stack III. Usa Angular, formularios reactivos y Bootstrap, y consume tres microservicios Spring Boot que guardan en Oracle Cloud.
+Frontend del sistema de foros para la Evaluación Final Transversal de Desarrollo Full Stack III. Usa Angular, formularios reactivos y Bootstrap, y consume tres microservicios Spring Boot que guardan en Oracle Cloud.
 
 ## Iniciar
 
@@ -44,7 +44,7 @@ npm.cmd run sonar
 | Usuario | ana@foro.cl | AnaDemo2026! |
 | Usuario | luis@foro.cl | LuisDemo2026! |
 
-Son cuentas académicas. La sesión usa Basic Auth y se mantiene solo en memoria: al recargar hay que ingresar de nuevo. La recuperación de contraseña muestra el código en pantalla porque no hay servidor de correo.
+Son cuentas académicas. La sesión usa Basic Auth y se guarda en `sessionStorage`: sobrevive a una recarga y se borra al salir o cerrar la pestaña. La recuperación de contraseña muestra el código en pantalla porque no hay servidor de correo.
 
 ## Qué se puede demostrar
 
@@ -59,4 +59,14 @@ Son cuentas académicas. La sesión usa Basic Auth y se mantiene solo en memoria
 
 `models.ts` define las entidades, `foro-store.ts` llama a las API y mantiene las colecciones, `auth.interceptor.ts` agrega la autenticación y `pages` tiene las pantallas. `ForoStore` es una sola instancia (`providedIn: 'root'`, patrón Singleton) y los componentes reciben sus cambios desde un `BehaviorSubject` (patrón Observer).
 
-Los archivos `Dockerfile` y `nginx.conf` son de Semana 5 y no incluyen el proxy a las API: esta entrega se ejecuta en local.
+## Docker
+
+Levanta la web y los tres microservicios. Las carpetas `usuarios`, `foro` y `moderacion` deben estar junto a `foro-web`, cada una con su wallet y su `config/application-local.properties`, que no se entregan en Git ni en el ZIP.
+
+```powershell
+docker compose up -d --build
+```
+
+Abrir http://localhost:4600. Nginx dirige `/api/...` a cada contenedor. Para detener: `docker compose down`.
+
+En cada microservicio, la cobertura se genera con `.\mvnw.cmd verify` (JaCoCo, informe en `target/site/jacoco`).
